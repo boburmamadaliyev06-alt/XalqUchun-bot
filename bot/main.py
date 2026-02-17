@@ -11,6 +11,7 @@ from db.database import engine
 from db.base import Base
 from handlers import start, catalog, cart, checkout, admin,profile
 from config import ADMIN_IDS
+from keyboards.main import main_menu
 # from aiogram.types import Update
 # from aiogram.types import ErrorEvent
 from aiogram.types import BotCommand
@@ -27,7 +28,7 @@ dp = Dispatcher(storage=MemoryStorage())
 async def Admin_info_message(text: str):
     for admin_id in ADMIN_IDS:
         try:
-            await bot.send_message(admin_id, text)
+            await bot.send_message(admin_id, text,reply_markup=main_menu)
         except Exception as e:
             logger.error(f"Admin {admin_id} ga xabar yuborishda xato: {e}")
 

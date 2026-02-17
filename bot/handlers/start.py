@@ -27,11 +27,13 @@ async def cmd_start(message: types.Message):
 
     await message.answer(
         "Assalomu alaykum! Xush kelibsiz.\n"
-        "Buyurtma berish uchun quyidagi tugmalardan foydalaning.",
+        "Buyurtma berish uchun quyidagi tugmalardan foydalaning."
+        "bu bot xozirda test rejimida ishlamoqda\nbuyurtmalarni qabul qilinadi ammo bekor qilib bo`lmaydi\nBatafsil ma`lumot uchun /info ni bosing",
         reply_markup=main_menu
     )
 
 @router.message(F.text == "📞 Biz bilan bogʻlanish")
+@router.message(Command("info"))
 async def contact_us(message: types.Message):
     await message.answer(
         "Biz bilan bogʻlanish uchun:\n"

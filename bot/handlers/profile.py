@@ -6,7 +6,7 @@ from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 import re
 
-from bot.config import ADMIN_IDS
+from config import ADMIN_IDS
 from db.database import AsyncSessionLocal
 from db.models import User
 from keyboards.main import main_menu

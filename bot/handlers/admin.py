@@ -6,6 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from datetime import datetime
 import re
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove
+from states.admin import BroadcastState
+from aiogram.exceptions import TelegramBadRequest
+import asyncio
 
 from config import ADMIN_IDS
 from db.database import AsyncSessionLocal
@@ -168,11 +172,6 @@ async def admin_cancel_action(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text("Amal bekor qilindi.")
     await callback.answer()
-
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove
-from states.admin import BroadcastState
-from aiogram.exceptions import TelegramBadRequest
-import asyncio
 
 # ------------------- Broadcast (ommaviy xabar) -------------------
 
@@ -417,19 +416,20 @@ async def broadcast_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     broadcast_type = data.get('broadcast_type')
     
-    await callback.message.edit_text("⏳ Xabarlar yuborilmoqda. Bu biroz vaqt olishi mumkin...")
+    # Xabar turiga qarab, mavjud xabarni o'chirib, yangi "yuborilmoqda" xabarini yuborish
+    await callback.message.delete()
+    status_msg = await callback.message.answer("⏳ Xabarlar yuborilmoqda. Bu biroz vaqt olishi mumkin...")
     await callback.answer()
 
     users = await get_all_users()
     if not users:
-        await callback.message.answer("❌ Hech qanday foydalanuvchi topilmadi.")
+        await status_msg.edit_text("❌ Hech qanday foydalanuvchi topilmadi.")
         await state.clear()
         return
 
     success = 0
     failed = 0
 
-    # Har bir foydalanuvchiga yuborish
     for uid in users:
         try:
             if broadcast_type == "text":
@@ -441,7 +441,6 @@ async def broadcast_confirm(callback: CallbackQuery, state: FSMContext):
             elif broadcast_type == "document":
                 await callback.bot.send_document(uid, data['broadcast_document'], caption=data.get('broadcast_caption', ''))
             elif broadcast_type in ("text_photo", "text_video", "text_document"):
-                # Bu holatda media va caption mavjud
                 if broadcast_type == "text_photo":
                     await callback.bot.send_photo(uid, data['broadcast_photo'], caption=data.get('broadcast_caption', ''))
                 elif broadcast_type == "text_video":
@@ -449,22 +448,19 @@ async def broadcast_confirm(callback: CallbackQuery, state: FSMContext):
                 elif broadcast_type == "text_document":
                     await callback.bot.send_document(uid, data['broadcast_document'], caption=data.get('broadcast_caption', ''))
             success += 1
-            await asyncio.sleep(0.05)  # flood limitdan saqlanish
-        except TelegramBadRequest as e:
+            await asyncio.sleep(0.05)
+        except Exception as e:
             logger.error(f"Xatolik user {uid}: {e}")
             failed += 1
-        except Exception as e:
-            logger.error(f"Kutilmagan xato user {uid}: {e}")
-            failed += 1
 
-    await callback.message.answer(
+    await status_msg.edit_text(
         f"✅ **Broadcast yakunlandi**\n\n"
         f"👥 Jami foydalanuvchilar: {len(users)}\n"
         f"✅ Yuborildi: {success}\n"
         f"❌ Xatolik: {failed}"
     )
     await state.clear()
-
+    
 @router.callback_query(F.data == "broadcast_cancel")
 async def broadcast_cancel(callback: CallbackQuery, state: FSMContext):
     await state.clear()

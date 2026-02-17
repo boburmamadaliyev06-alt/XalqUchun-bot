@@ -1,17 +1,13 @@
-from aiogram import types, Dispatcher
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
+from aiogram import Router, types
+from aiogram.filters import Command
+from keyboards.main import main_menu
 
-main_menu = ReplyKeyboardMarkup(resize_keyboard=True)
-main_menu.add(KeyboardButton("Buyurtma berish"))
+router = Router()
 
+@router.message(Command("start"))
 async def cmd_start(message: types.Message):
     await message.answer(
-        "Assalomu alaykum! 👋\n\n"
-        "Xush kelibsiz *Xalq uchun* botiga!\n"
-        "Buyurtma berish tugmasini bosing.",
-        reply_markup=main_menu,
-        parse_mode="Markdown"
+        "Assalomu alaykum! Xush kelibsiz.\n"
+        "Buyurtma berish uchun quyidagi tugmalardan foydalaning.",
+        reply_markup=main_menu
     )
-
-def register_start_handlers(dp: Dispatcher):
-    dp.register_message_handler(cmd_start, commands=["start"])

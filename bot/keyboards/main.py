@@ -1,7 +1,9 @@
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
 
-# Asosiy menyu
-main_menu = InlineKeyboardMarkup(row_width=1)
-main_menu.add(
-    InlineKeyboardButton("✅ Buyurtma berish", callback_data="checkout")
+main_menu = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="🛍 Katalog")],
+        [KeyboardButton(text="🛒 Savat"), KeyboardButton(text="📞 Biz bilan bogʻlanish")]
+    ],
+    resize_keyboard=True
 )

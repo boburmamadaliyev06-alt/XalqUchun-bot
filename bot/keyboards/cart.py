@@ -1,11 +1,11 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-def cart_keyboard(products: list):
-    keyboard = InlineKeyboardMarkup(row_width=1)
-    for p in products:
-        keyboard.add(InlineKeyboardButton(f"❌ {p}", callback_data=f"remove_{p}"))
-    keyboard.add(
-        InlineKeyboardButton("✅ Buyurtma berish", callback_data="checkout"),
-        InlineKeyboardButton("⬅️ Orqaga", callback_data="back")
-    )
-    return keyboard
+def cart_kb(cart_items):
+    builder = InlineKeyboardBuilder()
+    for item in cart_items:
+        builder.button(text=f"❌ {item.product.name} ({item.quantity} dona)", callback_data=f"remove_{item.product.id}")
+    builder.button(text="✅ Buyurtma berish", callback_data="checkout")
+    builder.button(text="⬅️ Orqaga", callback_data="back_to_main")
+    builder.adjust(1)
+    return builder.as_markup()

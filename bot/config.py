@@ -1,2 +1,8 @@
-API_TOKEN = "8211159471:AAE1WVfEUFMV7vvtbWjS9POjjju_yH7Pe28"
-ADMIN_IDS = [6684122507]  # admin telegram id larini shu yerga yozing
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_IDS = list(map(int, os.getenv("ADMIN_IDS", "").split(",")))
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///bot.db")

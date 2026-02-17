@@ -249,7 +249,7 @@ async def custom_location_received(message: types.Message, state: FSMContext):
     await message.answer(
         f"**Buyurtma ma'lumotlari:**\n\n"
         f"{products_text}\n"
-        f"📞 {phone}\n"
+        f"📞 +{phone}\n"
         f"📍 [Xarita]({location})\n\n"
         "Tasdiqlaysizmi?",
         parse_mode="Markdown",

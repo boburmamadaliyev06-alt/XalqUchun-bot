@@ -35,7 +35,7 @@ async def cmd_profile(message: types.Message):
             f"ID: {user.id}\n"
             f"Telegram ID: {user.telegram_id}\n"
             f"Ism familya: {user_full_name}\n"
-            f"Telefon: {user.phone or '❌ ko‘rsatilmagan'}\n"
+            f"Telefon: +{user.phone or '❌ ko‘rsatilmagan'}\n"
             f"Ro'yxatdan o'tgan vaqt: {user.created_at.strftime('%Y-%m-%d %H:%M')}"
         )
 

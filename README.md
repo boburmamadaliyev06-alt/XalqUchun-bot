@@ -64,4 +64,4 @@ The primary database model used in this bot includes:
 ## Contact Information
 For support or collaboration, please contact:
 - Name: Otaboyev Sardorbek
-- Email: otaboyevsardorbek1@example.com
+- Pnone: +998918610470

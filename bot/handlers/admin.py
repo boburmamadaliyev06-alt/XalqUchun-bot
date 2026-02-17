@@ -9,7 +9,7 @@ import re
 
 from config import ADMIN_IDS
 from db.database import AsyncSessionLocal
-from db.models import Order, OrderItem, Product, User
+from db.models import Order, OrderItem,  User
 from states.admin import CourierState
 import logging
 
@@ -167,4 +167,306 @@ async def confirm_cancel(callback: CallbackQuery, state: FSMContext):
 async def admin_cancel_action(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text("Amal bekor qilindi.")
+    await callback.answer()
+
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove
+from states.admin import BroadcastState
+from aiogram.exceptions import TelegramBadRequest
+import asyncio
+
+# ------------------- Broadcast (ommaviy xabar) -------------------
+
+def get_broadcast_type_keyboard():
+    """Broadcast turini tanlash uchun inline klaviatura"""
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📝 Faqat matn", callback_data="broadcast_type_text")],
+        [InlineKeyboardButton(text="🖼 Rasm", callback_data="broadcast_type_photo")],
+        [InlineKeyboardButton(text="🎥 Video", callback_data="broadcast_type_video")],
+        [InlineKeyboardButton(text="📄 Hujjat", callback_data="broadcast_type_document")],
+        [InlineKeyboardButton(text="📝+🖼 Matn va rasm", callback_data="broadcast_type_text_photo")],
+        [InlineKeyboardButton(text="📝+🎥 Matn va video", callback_data="broadcast_type_text_video")],
+        [InlineKeyboardButton(text="📝+📄 Matn va hujjat", callback_data="broadcast_type_text_document")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    return kb
+
+@router.message(Command("ads"))
+async def admin_broadcast_start(message: types.Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        await message.answer("❌ Siz admin emassiz!")
+        return
+    await state.clear()
+    await message.answer(
+        "📢 **Ommaviy xabar yuborish**\n\n"
+        "Qanday turdagi xabar yubormoqchisiz?",
+        reply_markup=get_broadcast_type_keyboard(),
+        parse_mode="Markdown"
+    )
+
+@router.callback_query(F.data.startswith("broadcast_type_"))
+async def broadcast_type_selected(callback: CallbackQuery, state: FSMContext):
+    cb_type = callback.data.replace("broadcast_type_", "")
+    
+    if cb_type == "cancel":
+        await state.clear()
+        await callback.message.edit_text("❌ Broadcast bekor qilindi.")
+        await callback.answer()
+        return
+
+    # Tanlangan turni saqlaymiz
+    await state.update_data(broadcast_type=cb_type)
+
+    # State ni mos keladigan holatga o'tkazamiz va kerakli so'rovni yuboramiz
+    if cb_type == "text":
+        await state.set_state(BroadcastState.waiting_for_broadcast_text)
+        await callback.message.edit_text(
+            "✍️ Yubormoqchi bo'lgan matningizni kiriting:"
+        )
+
+    elif cb_type == "photo":
+        await state.set_state(BroadcastState.waiting_for_broadcast_photo)
+        await callback.message.edit_text(
+            "🖼 Rasmni yuboring (agar sarlavha qo'shmoqchi bo'lsangiz, rasm bilan birga yozishingiz mumkin):"
+        )
+
+    elif cb_type == "video":
+        await state.set_state(BroadcastState.waiting_for_broadcast_video)
+        await callback.message.edit_text(
+            "🎥 Videoni yuboring (sarlavha bilan birga bo'lishi mumkin):"
+        )
+
+    elif cb_type == "document":
+        await state.set_state(BroadcastState.waiting_for_broadcast_document)
+        await callback.message.edit_text(
+            "📄 Hujjatni yuboring (sarlavha bilan birga bo'lishi mumkin):"
+        )
+
+    elif cb_type == "text_photo":
+        await state.set_state(BroadcastState.waiting_for_broadcast_text_and_photo)
+        await callback.message.edit_text(
+            "✍️ Avval matnni kiriting:"
+        )
+
+    elif cb_type == "text_video":
+        await state.set_state(BroadcastState.waiting_for_broadcast_text_and_video)
+        await callback.message.edit_text(
+            "✍️ Avval matnni kiriting:"
+        )
+
+    elif cb_type == "text_document":
+        await state.set_state(BroadcastState.waiting_for_broadcast_text_and_document)
+        await callback.message.edit_text(
+            "✍️ Avval matnni kiriting:"
+        )
+
+    await callback.answer()
+
+# ------------------- Matn qabul qilish -------------------
+@router.message(BroadcastState.waiting_for_broadcast_text)
+async def broadcast_text_received(message: types.Message, state: FSMContext):
+    text = message.text
+    await state.update_data(broadcast_text=text)
+    # Tasdiqlash
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer(
+        f"📝 **Matn**:\n\n{text}\n\nUshbu xabarni barcha foydalanuvchilarga yuborishni tasdiqlaysizmi?",
+        reply_markup=kb,
+        parse_mode="Markdown"
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)  # faqat tasdiqlash uchun
+
+# ------------------- Rasm qabul qilish -------------------
+@router.message(BroadcastState.waiting_for_broadcast_photo, F.photo)
+async def broadcast_photo_received(message: types.Message, state: FSMContext):
+    photo_id = message.photo[-1].file_id
+    caption = message.caption or ""
+    await state.update_data(broadcast_photo=photo_id, broadcast_caption=caption)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_photo(
+        photo=photo_id,
+        caption=f"🖼 **Rasm**\n\n{caption}\n\nUshbu xabarni yuborishni tasdiqlaysizmi?",
+        reply_markup=kb,
+        parse_mode="Markdown"
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Video qabul qilish -------------------
+@router.message(BroadcastState.waiting_for_broadcast_video, F.video)
+async def broadcast_video_received(message: types.Message, state: FSMContext):
+    video_id = message.video.file_id
+    caption = message.caption or ""
+    await state.update_data(broadcast_video=video_id, broadcast_caption=caption)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_video(
+        video=video_id,
+        caption=f"🎥 **Video**\n\n{caption}\n\nUshbu xabarni yuborishni tasdiqlaysizmi?",
+        reply_markup=kb,
+        parse_mode="Markdown"
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Hujjat qabul qilish -------------------
+@router.message(BroadcastState.waiting_for_broadcast_document, F.document)
+async def broadcast_document_received(message: types.Message, state: FSMContext):
+    doc_id = message.document.file_id
+    caption = message.caption or ""
+    await state.update_data(broadcast_document=doc_id, broadcast_caption=caption)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_document(
+        document=doc_id,
+        caption=f"📄 **Hujjat**\n\n{caption}\n\nUshbu xabarni yuborishni tasdiqlaysizmi?",
+        reply_markup=kb,
+        parse_mode="Markdown"
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Matn+rasm: birinchi qadam (matn) -------------------
+@router.message(BroadcastState.waiting_for_broadcast_text_and_photo)
+async def broadcast_text_and_photo_step1(message: types.Message, state: FSMContext):
+    await state.update_data(broadcast_text=message.text)
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_photo_step2)
+    await message.answer("🖼 Endi rasmni yuboring:")
+
+# Matn+rasm: ikkinchi qadam (rasm)
+@router.message(BroadcastState.waiting_for_broadcast_text_and_photo_step2, F.photo)
+async def broadcast_text_and_photo_step2(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = data.get('broadcast_text', '')
+    photo_id = message.photo[-1].file_id
+    await state.update_data(broadcast_photo=photo_id, broadcast_caption=text)  # text caption sifatida
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_photo(
+        photo=photo_id,
+        caption=text,
+        reply_markup=kb
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Matn+video: birinchi qadam (matn) -------------------
+@router.message(BroadcastState.waiting_for_broadcast_text_and_video)
+async def broadcast_text_and_video_step1(message: types.Message, state: FSMContext):
+    await state.update_data(broadcast_text=message.text)
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_video_step2)
+    await message.answer("🎥 Endi videoni yuboring:")
+
+@router.message(BroadcastState.waiting_for_broadcast_text_and_video_step2, F.video)
+async def broadcast_text_and_video_step2(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = data.get('broadcast_text', '')
+    video_id = message.video.file_id
+    await state.update_data(broadcast_video=video_id, broadcast_caption=text)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_video(
+        video=video_id,
+        caption=text,
+        reply_markup=kb
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Matn+hujjat: birinchi qadam (matn) -------------------
+@router.message(BroadcastState.waiting_for_broadcast_text_and_document)
+async def broadcast_text_and_document_step1(message: types.Message, state: FSMContext):
+    await state.update_data(broadcast_text=message.text)
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_document_step2)
+    await message.answer("📄 Endi hujjatni yuboring:")
+
+@router.message(BroadcastState.waiting_for_broadcast_text_and_document_step2, F.document)
+async def broadcast_text_and_document_step2(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    text = data.get('broadcast_text', '')
+    doc_id = message.document.file_id
+    await state.update_data(broadcast_document=doc_id, broadcast_caption=text)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast_confirm")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast_cancel")]
+    ])
+    await message.answer_document(
+        document=doc_id,
+        caption=text,
+        reply_markup=kb
+    )
+    await state.set_state(BroadcastState.waiting_for_broadcast_text_and_media_type)
+
+# ------------------- Tasdiqlash va yuborish -------------------
+async def get_all_users():
+    """Barcha foydalanuvchilarning telegram_id larini qaytaradi"""
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(select(User.telegram_id))
+        return [row[0] for row in result.all()]
+
+@router.callback_query(F.data == "broadcast_confirm")
+async def broadcast_confirm(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    broadcast_type = data.get('broadcast_type')
+    
+    await callback.message.edit_text("⏳ Xabarlar yuborilmoqda. Bu biroz vaqt olishi mumkin...")
+    await callback.answer()
+
+    users = await get_all_users()
+    if not users:
+        await callback.message.answer("❌ Hech qanday foydalanuvchi topilmadi.")
+        await state.clear()
+        return
+
+    success = 0
+    failed = 0
+
+    # Har bir foydalanuvchiga yuborish
+    for uid in users:
+        try:
+            if broadcast_type == "text":
+                await callback.bot.send_message(uid, data['broadcast_text'])
+            elif broadcast_type == "photo":
+                await callback.bot.send_photo(uid, data['broadcast_photo'], caption=data.get('broadcast_caption', ''))
+            elif broadcast_type == "video":
+                await callback.bot.send_video(uid, data['broadcast_video'], caption=data.get('broadcast_caption', ''))
+            elif broadcast_type == "document":
+                await callback.bot.send_document(uid, data['broadcast_document'], caption=data.get('broadcast_caption', ''))
+            elif broadcast_type in ("text_photo", "text_video", "text_document"):
+                # Bu holatda media va caption mavjud
+                if broadcast_type == "text_photo":
+                    await callback.bot.send_photo(uid, data['broadcast_photo'], caption=data.get('broadcast_caption', ''))
+                elif broadcast_type == "text_video":
+                    await callback.bot.send_video(uid, data['broadcast_video'], caption=data.get('broadcast_caption', ''))
+                elif broadcast_type == "text_document":
+                    await callback.bot.send_document(uid, data['broadcast_document'], caption=data.get('broadcast_caption', ''))
+            success += 1
+            await asyncio.sleep(0.05)  # flood limitdan saqlanish
+        except TelegramBadRequest as e:
+            logger.error(f"Xatolik user {uid}: {e}")
+            failed += 1
+        except Exception as e:
+            logger.error(f"Kutilmagan xato user {uid}: {e}")
+            failed += 1
+
+    await callback.message.answer(
+        f"✅ **Broadcast yakunlandi**\n\n"
+        f"👥 Jami foydalanuvchilar: {len(users)}\n"
+        f"✅ Yuborildi: {success}\n"
+        f"❌ Xatolik: {failed}"
+    )
+    await state.clear()
+
+@router.callback_query(F.data == "broadcast_cancel")
+async def broadcast_cancel(callback: CallbackQuery, state: FSMContext):
+    await state.clear()
+    await callback.message.edit_text("❌ Broadcast bekor qilindi.")
     await callback.answer()

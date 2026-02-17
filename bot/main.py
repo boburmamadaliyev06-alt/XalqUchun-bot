@@ -1,19 +1,19 @@
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-
+from utils.cart import clear_cart, get_cart
 from config import BOT_TOKEN
 from db.database import engine
 from db.base import Base
 from handlers import start, catalog, cart, checkout, admin
 from config import ADMIN_IDS
-from aiogram.types import Update
-from aiogram.types import ErrorEvent
-
+# from aiogram.types import Update
+# from aiogram.types import ErrorEvent
+from aiogram.types import BotCommand
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -31,10 +31,45 @@ async def Admin_info_message(text: str):
         except Exception as e:
             logger.error(f"Admin {admin_id} ga xabar yuborishda xato: {e}")
 
+async def monitor_carts():
+    while True:
+        await asyncio.sleep(60)  # har 60 sekund
+        now = datetime.now()
+        # har bir foydalanuvchi savati uchun vaqtni qayerda saqlaymiz?
+        # carts ga qo'shimcha ma'lumot saqlashimiz kerak: cart_created_time
+        # utils/cart.py da carts ga vaqtni qo'shamiz
+        from utils.cart import carts, get_cart_creation_time
+        for user_id, cart in list(carts.items()):
+            created_time = cart.get('_created_time')
+            if created_time and now - created_time > timedelta(minutes=10):
+                # adminga yuborish
+                text = f"⏰ {user_id} foydalanuvchining savati 10 daqiqadan oshdi. Tarkibi:\n"
+                for item_id, item in cart.items():
+                    if item_id == '_created_time':
+                        continue
+                    if item['type'] == 'regular':
+                        text += f"• {item['name']} x{item['qty']} - {item['qty']*item['price']} so'm\n"
+                    else:
+                        text += f"• {item['name']} x{item['qty']} {item['unit']} (maxsus)\n"
+                for admin_id in ADMIN_IDS:
+                    try:
+                        await bot.send_message(admin_id, text)
+                    except:
+                        pass
+                # savatni tozalaymiz
+                clear_cart(user_id)
+                
 async def on_startup():
     # Ma'lumotlar bazasini yaratish
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    # Default komandalarni o'rnatish
+    commands = [
+        BotCommand(command="start", description="Botni ishga tushirish"),
+        BotCommand(command="help", description="Yordam"),
+        BotCommand(command="orders", description="Buyurtmalar (admin)"),
+    ]
+    await bot.set_my_commands(commands)
     await Admin_info_message(f"✅ Bot ishga tushdi:{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("Bot ishga tushdi...")
 

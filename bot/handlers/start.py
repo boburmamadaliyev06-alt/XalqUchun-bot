@@ -22,3 +22,17 @@ async def contact_us(message: types.Message):
         "Dasturchi telefon:+998918610470\n"
         "Sizning fikr-mulohazalaringiz biz uchun muhim!"
     )
+@router.message(Command("help"))
+async def cmd_help(message: types.Message):
+    await message.answer(
+        "🆘 **Yordam**\n\n"
+        "Quyidagi buyruqlar mavjud:\n"
+        "/start - Botni ishga tushirish\n"
+        "/help - Yordam oynasi\n"
+        "/orders - (faqat adminlar uchun) Yangi buyurtmalarni ko'rish\n\n"
+        "Botdan foydalanish:\n"
+        "• Katalogdan mahsulot tanlang\n"
+        "• Maxsus buyurtma berishingiz mumkin\n"
+        "• Savatni ko'rib, tahrirlang\n"
+        "• Buyurtmani tasdiqlang"
+    )

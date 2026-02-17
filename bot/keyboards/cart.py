@@ -1,18 +1,20 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-def cart_kb(cart_data: dict, products: dict):
-    """
-    Savat uchun inline klaviatura
-    cart_data: {product_id: {"qty": int, "price": float}}
-    products: {product_id: product_name}
-    """
+def cart_kb(cart_data: dict):
     builder = InlineKeyboardBuilder()
-    for pid, item in cart_data.items():
-        name = products.get(pid, "Noma'lum")
+    for item_id, item in cart_data.items():
+        if item['type'] == 'regular':
+            # regular mahsulotlar uchun mahsulot nomini olish kerak, lekin bu yerda faqat item_id bor.
+            # Buning uchun qo'shimcha ma'lumot kerak. Eng yaxshisi, cart_data da name saqlash.
+            # Keling, regular mahsulotlar uchun ham name ni qo'shamiz.
+            # utils/cart.py da add_to_cart ga name parametrini qo'shamiz.
+            text = f"{item['name']} x{item['qty']} - {item['qty']*item['price']} so'm"
+        else:
+            text = f"{item['name']} x{item['qty']} {item['unit']} (maxsus)"
         builder.button(
-            text=f"❌ {name} ({item['qty']} dona)",
-            callback_data=f"remove_{pid}"
+            text=f"❌ {text}",
+            callback_data=f"edit_{item_id}"
         )
     builder.button(text="✅ Buyurtma berish", callback_data="checkout")
     builder.button(text="⬅️ Orqaga", callback_data="back_to_main")

@@ -51,9 +51,11 @@ class OrderItem(Base):
 
     id = Column(Integer, primary_key=True)
     order_id = Column(Integer, ForeignKey("orders.id"))
-    product_id = Column(Integer, ForeignKey("products.id"))
-    quantity = Column(Integer, nullable=False)
-    price = Column(Float, nullable=False)  # mahsulotning o'sha paytdagi narxi
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True)  # nullable bo'lishi kerak
+    quantity = Column(Float, nullable=False)  # Float bo'lishi kerak (2.5 kg)
+    price = Column(Float, nullable=False)
+    custom_name = Column(String(200), nullable=True)   # maxsus mahsulot nomi
+    custom_unit = Column(String(20), nullable=True)    # maxsus birlik
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product")
@@ -62,7 +64,7 @@ class CustomOrder(Base):
     __tablename__ = "custom_orders"
     
     id = Column(Integer, primary_key=True)
-    user_id = Column(BigInteger, nullable=False)
+    user_id = Column(BigInteger, ForeignKey("users.id"),nullable=False)
     product_name = Column(String(200), nullable=False)
     quantity = Column(Float, nullable=False)
     unit = Column(String(20), nullable=False)

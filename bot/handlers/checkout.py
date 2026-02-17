@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from states.checkout import Checkout
 from utils.cart import get_cart, clear_cart
-from db.models import User, Order, OrderItem
+from db.models import User, Order, OrderItem, Product
 from config import ADMIN_IDS
 from typing import Union
 router = Router()

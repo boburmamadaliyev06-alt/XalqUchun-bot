@@ -1,11 +1,30 @@
 from aiogram import Router, types, F
 from aiogram.filters import Command
 from keyboards.main import main_menu
+from db.database import AsyncSessionLocal
+from db.models import User
+from sqlalchemy import select
+from config import ADMIN_IDS
 
 router = Router()
 
 @router.message(Command("start"))
 async def cmd_start(message: types.Message):
+    user_id = message.from_user.id
+    full_name = message.from_user.full_name
+
+    # Foydalanuvchini bazaga qo'shish (agar mavjud bo'lmasa)
+    async with AsyncSessionLocal() as session:
+        if user_id in ADMIN_IDS:
+            await message.answer("Admin sifatida tizimga kirdingiz!")
+            return
+        result = await session.execute(select(User).where(User.telegram_id == user_id))
+        user = result.scalar_one_or_none()
+        if not user:
+            new_user = User(telegram_id=user_id, full_name=full_name)
+            session.add(new_user)
+            await session.commit()
+
     await message.answer(
         "Assalomu alaykum! Xush kelibsiz.\n"
         "Buyurtma berish uchun quyidagi tugmalardan foydalaning.",
@@ -22,6 +41,7 @@ async def contact_us(message: types.Message):
         "Dasturchi telefon:+998918610470\n"
         "Sizning fikr-mulohazalaringiz biz uchun muhim!"
     )
+
 @router.message(Command("help"))
 async def cmd_help(message: types.Message):
     await message.answer(
@@ -29,6 +49,7 @@ async def cmd_help(message: types.Message):
         "Quyidagi buyruqlar mavjud:\n"
         "/start - Botni ishga tushirish\n"
         "/help - Yordam oynasi\n"
+        "/profile - Profil ma'lumotlari\n"
         "/orders - (faqat adminlar uchun) Yangi buyurtmalarni ko'rish\n\n"
         "Botdan foydalanish:\n"
         "• Katalogdan mahsulot tanlang\n"

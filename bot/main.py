@@ -9,7 +9,7 @@ from utils.cart import clear_cart, get_cart
 from config import BOT_TOKEN
 from db.database import engine
 from db.base import Base
-from handlers import start, catalog, cart, checkout, admin
+from handlers import start, catalog, cart, checkout, admin,profile
 from config import ADMIN_IDS
 # from aiogram.types import Update
 # from aiogram.types import ErrorEvent
@@ -67,6 +67,7 @@ async def on_startup():
     commands = [
         BotCommand(command="start", description="Botni ishga tushirish"),
         BotCommand(command="help", description="Yordam"),
+        BotCommand(command="profile", description="Profil ma'lumotlari"),
         BotCommand(command="orders", description="Buyurtmalar (admin)"),
     ]
     await bot.set_my_commands(commands)
@@ -88,6 +89,7 @@ async def main():
     dp.include_router(cart.router)
     dp.include_router(checkout.router)
     dp.include_router(admin.router)
+    dp.include_router(profile.router)
 
     # Bot ishga tushganda bazani yaratish
     dp.startup.register(on_startup)
@@ -96,4 +98,9 @@ async def main():
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        print("Bot to'xtatildi...")
+    finally:
+        asyncio.run(stop_bot())

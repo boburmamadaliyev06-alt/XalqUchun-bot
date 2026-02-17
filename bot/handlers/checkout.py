@@ -1,20 +1,21 @@
 from aiogram import Router, types, F
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove, CallbackQuery
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from states.checkout import Checkout
 from utils.cart import get_cart, clear_cart
 from db.models import User, Order, OrderItem
 from config import ADMIN_IDS
-
+from typing import Union
 router = Router()
 
 # Buyurtma berish tugmasi bosilganda (savatdan yoki asosiy menyudan)
 @router.callback_query(F.data == "checkout")
 @router.message(F.text == "✅ Buyurtma berish")
-async def start_checkout(event: types.Message | types.CallbackQuery, state: FSMContext):
+async def start_checkout(event: Union[types.Message, types.CallbackQuery], state: FSMContext):
     user_id = event.from_user.id
     cart = get_cart(user_id)
     if not cart:
@@ -39,13 +40,11 @@ async def start_checkout(event: types.Message | types.CallbackQuery, state: FSMC
         await event.answer()
     else:
         await event.answer("Iltimos, telefon raqamingizni yuboring:", reply_markup=kb)
-
 @router.message(Checkout.waiting_for_phone, F.contact)
-async def get_phone(message: types.Message, state: FSMContext, session: AsyncSession):
+async def get_phone(message: types.Message, state: FSMContext):
     phone = message.contact.phone_number
     await state.update_data(phone=phone)
 
-    # Joylashuv so'rash
     kb = ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text="📍 Joylashuvni yuborish", request_location=True)]],
         resize_keyboard=True, one_time_keyboard=True
@@ -60,18 +59,15 @@ async def get_location(message: types.Message, state: FSMContext, session: Async
     location_link = f"https://www.google.com/maps?q={lat},{lon}"
     await state.update_data(location=location_link)
 
-    # Ma'lumotlarni ko'rsatib, tasdiqlash
     data = await state.get_data()
     cart = data['cart']
     phone = data['phone']
     loc = data['location']
 
-    # Mahsulot nomlarini olish uchun bazadan so'rash
-    product_ids = list(cart.keys())
-    from sqlalchemy import select
-    from db.models import Product
-    result = await session.execute(select(Product).where(Product.id.in_(product_ids)))
-    products = {p.id: p.name for p in result.scalars().all()}
+    if True:  # session already injected
+        product_ids = list(cart.keys())
+        result = await session.execute(select(Product).where(Product.id.in_(product_ids)))
+        products = {p.id: p.name for p in result.scalars().all()}
 
     lines = []
     total = 0
@@ -100,36 +96,44 @@ async def confirm_order(callback: CallbackQuery, state: FSMContext, session: Asy
     location = data['location']
     user_id = callback.from_user.id
 
-    # Foydalanuvchini bazaga qo'shish yoki yangilash
-    user = await session.get(User, user_id)
-    if not user:
-        user = User(telegram_id=user_id, full_name=callback.from_user.full_name, phone=phone)
-        session.add(user)
+    if True:  # session already injected
+        # Foydalanuvchini bazaga qo'shish yoki yangilash
+        result = await session.execute(select(User).where(User.telegram_id == user_id))
+        user = result.scalar_one_or_none()
+        if not user:
+            user = User(telegram_id=user_id, full_name=callback.from_user.full_name, phone=phone)
+            session.add(user)
+            await session.commit()
+            await session.refresh(user)
+        else:
+            user.phone = phone
+            await session.commit()
+
+        # Buyurtma yaratish
+        order = Order(user_id=user.id, phone=phone, location_link=location)
+        session.add(order)
+        await session.flush()
+
+        # Buyurtma mahsulotlarini qo'shish
+        for pid, item in cart.items():
+            order_item = OrderItem(
+                order_id=order.id,
+                product_id=pid,
+                quantity=item['qty'],
+                price=item['price']
+            )
+            session.add(order_item)
+
         await session.commit()
-    else:
-        user.phone = phone  # yangilash
 
-    # Buyurtma yaratish
-    order = Order(user_id=user.id, phone=phone, location_link=location)
-    session.add(order)
-    await session.flush()  # order.id olish uchun
-
-    # Buyurtma mahsulotlarini qo'shish
-    for pid, item in cart.items():
-        order_item = OrderItem(
-            order_id=order.id,
-            product_id=pid,
-            quantity=item['qty'],
-            price=item['price']
-        )
-        session.add(order_item)
-
-    await session.commit()
+        # Mahsulot nomlarini olish
+        product_ids = list(cart.keys())
+        result = await session.execute(select(Product).where(Product.id.in_(product_ids)))
+        products = {p.id: p.name for p in result.scalars().all()}
 
     # Savatni tozalash
     clear_cart(user_id)
 
-    # Foydalanuvchiga xabar
     await callback.message.edit_text("✅ Buyurtmangiz qabul qilindi! Tez orada siz bilan bogʻlanamiz.")
     await callback.answer()
 
@@ -141,12 +145,6 @@ async def confirm_order(callback: CallbackQuery, state: FSMContext, session: Asy
         f"📍 [Xarita]({location})\n"
         f"Buyurtma tarkibi:\n"
     )
-    # Mahsulot nomlarini qayta olish
-    product_ids = list(cart.keys())
-    from sqlalchemy import select
-    from db.models import Product
-    result = await session.execute(select(Product).where(Product.id.in_(product_ids)))
-    products = {p.id: p.name for p in result.scalars().all()}
     total = 0
     for pid, item in cart.items():
         name = products.get(pid, "Noma'lum")

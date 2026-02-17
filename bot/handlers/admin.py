@@ -4,21 +4,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from config import ADMIN_IDS
-from db.database import get_db
+from db.database import AsyncSessionLocal, get_db
 from db.models import Order, OrderItem, Product
 
 router = Router()
 
 def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
-
 @router.message(Command("orders"))
 async def list_orders(message: types.Message):
     if not is_admin(message.from_user.id):
         await message.answer("Siz admin emassiz!")
         return
 
-    async for session in get_db():
+    async with AsyncSessionLocal() as session:
         result = await session.execute(
             select(Order).where(Order.status == "new").options(selectinload(Order.items).selectinload(OrderItem.product))
         )
@@ -38,5 +37,4 @@ async def list_orders(message: types.Message):
                 total += item.quantity * item.price
             text += f"Jami: {total} so'm\n"
             text += f"Vaqt: {order.created_at.strftime('%d.%m.%Y %H:%M')}\n"
-            # Buyurtmani bajarilgan deb belgilash tugmasi qo'shish mumkin
             await message.answer(text)

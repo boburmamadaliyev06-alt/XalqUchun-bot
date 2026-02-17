@@ -1,10 +1,11 @@
 import asyncio
 import logging
 from aiogram import Bot, Dispatcher
-from aiogram.enums.parse_mode import ParseMode
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from config import BOT_TOKEN, ADMIN_IDS
+from config import BOT_TOKEN
 from db.database import engine
 from db.base import Base
 from handlers import start, catalog, cart, checkout, admin
@@ -18,7 +19,11 @@ async def on_startup():
     print("Bot ishga tushdi...")
 
 async def main():
-    bot = Bot(token=BOT_TOKEN, parse_mode=ParseMode.HTML)
+    # Bot yaratish (to'g'rilangan qism)
+    bot = Bot(
+        token=BOT_TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML)
+    )
     dp = Dispatcher(storage=MemoryStorage())
 
     # Routerlarni ulash

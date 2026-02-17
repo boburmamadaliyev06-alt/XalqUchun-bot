@@ -13,8 +13,10 @@ from handlers import start, catalog, cart, checkout, admin
 from config import ADMIN_IDS
 from aiogram.types import Update
 from aiogram.types import ErrorEvent
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
 # Bot yaratish (to'g'rilangan qism)
 bot = Bot(
         token=BOT_TOKEN,

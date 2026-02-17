@@ -1,26 +1,26 @@
 from aiogram import Router, types, F
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove, CallbackQuery
-from sqlalchemy.ext.asyncio import AsyncSession
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, CallbackQuery
 from sqlalchemy import select
+from typing import Union
 
+from db.database import AsyncSessionLocal
+from db.models import User, Order, OrderItem, Product
 from states.checkout import Checkout
 from utils.cart import get_cart, clear_cart
-from db.models import User, Order, OrderItem, Product
 from config import ADMIN_IDS
-from typing import Union
+
 router = Router()
 
-# Buyurtma berish tugmasi bosilganda (savatdan yoki asosiy menyudan)
 @router.callback_query(F.data == "checkout")
 @router.message(F.text == "✅ Buyurtma berish")
-async def start_checkout(event: Union[types.Message, types.CallbackQuery], state: FSMContext):
+async def start_checkout(event: Union[types.Message, CallbackQuery], state: FSMContext):
     user_id = event.from_user.id
     cart = get_cart(user_id)
     if not cart:
         text = "Savat boʻsh. Avval mahsulot qoʻshing."
-        if isinstance(event, types.CallbackQuery):
+        if isinstance(event, CallbackQuery):
             await event.message.answer(text)
             await event.answer()
         else:
@@ -30,16 +30,16 @@ async def start_checkout(event: Union[types.Message, types.CallbackQuery], state
     await state.update_data(cart=cart)
     await state.set_state(Checkout.waiting_for_phone)
 
-    # Telefon raqam so'rash
     kb = ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text="📱 Telefon raqamni yuborish", request_contact=True)]],
         resize_keyboard=True, one_time_keyboard=True
     )
-    if isinstance(event, types.CallbackQuery):
+    if isinstance(event, CallbackQuery):
         await event.message.answer("Iltimos, telefon raqamingizni yuboring:", reply_markup=kb)
         await event.answer()
     else:
         await event.answer("Iltimos, telefon raqamingizni yuboring:", reply_markup=kb)
+
 @router.message(Checkout.waiting_for_phone, F.contact)
 async def get_phone(message: types.Message, state: FSMContext):
     phone = message.contact.phone_number
@@ -53,7 +53,7 @@ async def get_phone(message: types.Message, state: FSMContext):
     await state.set_state(Checkout.waiting_for_location)
 
 @router.message(Checkout.waiting_for_location, F.location)
-async def get_location(message: types.Message, state: FSMContext, session: AsyncSession):
+async def get_location(message: types.Message, state: FSMContext):
     lat = message.location.latitude
     lon = message.location.longitude
     location_link = f"https://www.google.com/maps?q={lat},{lon}"
@@ -64,7 +64,7 @@ async def get_location(message: types.Message, state: FSMContext, session: Async
     phone = data['phone']
     loc = data['location']
 
-    if True:  # session already injected
+    async with AsyncSessionLocal() as session:
         product_ids = list(cart.keys())
         result = await session.execute(select(Product).where(Product.id.in_(product_ids)))
         products = {p.id: p.name for p in result.scalars().all()}
@@ -89,14 +89,14 @@ async def get_location(message: types.Message, state: FSMContext, session: Async
     await state.set_state(Checkout.confirming)
 
 @router.callback_query(StateFilter(Checkout.confirming), F.data == "confirm_order")
-async def confirm_order(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
+async def confirm_order(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     cart = data['cart']
     phone = data['phone']
     location = data['location']
     user_id = callback.from_user.id
 
-    if True:  # session already injected
+    async with AsyncSessionLocal() as session:
         # Foydalanuvchini bazaga qo'shish yoki yangilash
         result = await session.execute(select(User).where(User.telegram_id == user_id))
         user = result.scalar_one_or_none()

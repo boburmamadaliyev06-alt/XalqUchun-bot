@@ -57,3 +57,13 @@ class OrderItem(Base):
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product")
+
+class CustomOrder(Base):
+    __tablename__ = "custom_orders"
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, nullable=False)
+    product_name = Column(String(200), nullable=False)
+    quantity = Column(Float, nullable=False)
+    unit = Column(String(20), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
